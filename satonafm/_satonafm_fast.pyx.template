@@ -962,6 +962,8 @@ def fit_warp(CSRMatrix item_features,
 
                item_alpha,
                user_alpha)
+    printf("WARP: regularize complete\\n")
+    fflush(stdout)
 
 
 def fit_warp_kos(CSRMatrix item_features,
