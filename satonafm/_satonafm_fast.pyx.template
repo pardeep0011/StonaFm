@@ -268,20 +268,34 @@ cdef inline flt sigmoid(flt v) nogil:
 
 
 cdef inline int in_positives(int item_id, int user_id, CSRMatrix interactions) nogil:
+    """Return whether a user has interacted with an item.
 
-    cdef int i, start_idx, stop_idx
+    Use an explicitly bounded binary search instead of passing a memoryview
+    slice address to the C runtime's bsearch. The latter can form an invalid
+    pointer for empty CSR rows and has caused native access violations on
+    Windows builds.
+    """
+    cdef int start_idx, stop_idx, low, high, middle, candidate
 
     start_idx = interactions.get_row_start(user_id)
     stop_idx = interactions.get_row_end(user_id)
 
-    if bsearch(&item_id,
-               &interactions.indices[start_idx],
-               stop_idx - start_idx,
-               sizeof(int),
-               int_compare) == NULL:
+    # Empty rows are valid in CSR. Do not take the address of an element in
+    # an empty row (or one-past-the-end of the indices buffer).
+    if start_idx >= stop_idx:
         return 0
-    else:
-        return 1
+
+    low = start_idx
+    high = stop_idx
+    while low < high:
+        middle = low + (high - low) // 2
+        candidate = interactions.indices[middle]
+        if candidate < item_id:
+            low = middle + 1
+        else:
+            high = middle
+
+    return low < stop_idx and interactions.indices[low] == item_id
 
 
 cdef inline void compute_representation(CSRMatrix features,
