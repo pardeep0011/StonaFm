@@ -1980,7 +1980,7 @@ static PyObject *indirect_contiguous = 0;
 static int __pyx_memoryview_thread_locks_used;
 static PyThread_type_lock __pyx_memoryview_thread_locks[8];
 static unsigned int __pyx_f_7satonafm_20_satonafm_fast_openmp_temper(unsigned int); /*proto*/
-static int __pyx_f_7satonafm_20_satonafm_fast_openmp_rand_r(unsigned int *); /*proto*/
+static unsigned int __pyx_f_7satonafm_20_satonafm_fast_openmp_rand_r(unsigned int *); /*proto*/
 static int __pyx_f_7satonafm_20_satonafm_fast_openmp_sample_range(int, int, unsigned int *); /*proto*/
 static int __pyx_f_7satonafm_20_satonafm_fast_openmp_int_min(int, int); /*proto*/
 static int __pyx_f_7satonafm_20_satonafm_fast_openmp_int_max(int, int); /*proto*/
@@ -2650,8 +2650,8 @@ static unsigned int __pyx_f_7satonafm_20_satonafm_fast_openmp_temper(unsigned in
  *     return temper(seed[0]) / 2
  */
 
-static int __pyx_f_7satonafm_20_satonafm_fast_openmp_rand_r(unsigned int *__pyx_v_seed) {
-  int __pyx_r;
+static unsigned int __pyx_f_7satonafm_20_satonafm_fast_openmp_rand_r(unsigned int *__pyx_v_seed) {
+  unsigned int __pyx_r;
 
   /* "satonafm/_satonafm_fast_openmp.pyx":86
  * 
@@ -2669,7 +2669,7 @@ static int __pyx_f_7satonafm_20_satonafm_fast_openmp_rand_r(unsigned int *__pyx_
  * 
  * 
  */
-  __pyx_r = (((long)__pyx_f_7satonafm_20_satonafm_fast_openmp_temper((__pyx_v_seed[0]))) / 2);
+  __pyx_r = (__pyx_f_7satonafm_20_satonafm_fast_openmp_temper((__pyx_v_seed[0])) >> 1);
   goto __pyx_L0;
 
   /* "satonafm/_satonafm_fast_openmp.pyx":85
