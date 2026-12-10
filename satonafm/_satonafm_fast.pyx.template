@@ -5,6 +5,7 @@ import numpy as np
 
 cimport cython.operator.dereference as deref
 from libc.stdlib cimport free, malloc
+from libc.stdio cimport printf, fflush, stdout
 
 {openmp_import}
 
@@ -750,6 +751,9 @@ def fit_logistic(CSRMatrix item_features,
                                    user_id,
                                    satonafm.user_scale,
                                    user_repr)
+            if i == 0:
+                printf("WARP: user representation done\\n")
+                fflush(stdout)
             compute_representation(item_features,
                                    satonafm.item_features,
                                    satonafm.item_biases,
@@ -835,10 +839,15 @@ def fit_warp(CSRMatrix item_features,
         user_repr = <flt *>malloc(sizeof(flt) * (satonafm.no_components + 1))
         pos_it_repr = <flt *>malloc(sizeof(flt) * (satonafm.no_components + 1))
         neg_it_repr = <flt *>malloc(sizeof(flt) * (satonafm.no_components + 1))
+        printf("WARP: buffers allocated\\n")
+        fflush(stdout)
 
         for i in {range_block}(no_examples):
             row = shuffle_indices[i]
             seed = random_states[i]
+            if i == 0:
+                printf("WARP: first row %d user %d item %d\\n", row, user_ids[row], item_ids[row])
+                fflush(stdout)
 
             user_id = user_ids[row]
             positive_item_id = item_ids[row]
@@ -862,6 +871,9 @@ def fit_warp(CSRMatrix item_features,
                                    positive_item_id,
                                    satonafm.item_scale,
                                    pos_it_repr)
+            if i == 0:
+                printf("WARP: item representation done\\n")
+                fflush(stdout)
 
             positive_prediction = compute_prediction_from_repr(user_repr,
                                                                pos_it_repr,
@@ -886,6 +898,9 @@ def fit_warp(CSRMatrix item_features,
                 negative_prediction = compute_prediction_from_repr(user_repr,
                                                                    neg_it_repr,
                                                                    satonafm.no_components)
+                if i == 0 and sampled == 1:
+                    printf("WARP: negative representation done\\n")
+                    fflush(stdout)
 
                 if negative_prediction > positive_prediction - 1:
 
