@@ -708,13 +708,6 @@ class SatonaFM(BaseEstimator):
         Run an individual epoch.
         """
 
-        if loss in ("warp", "bpr", "warp-kos"):
-            # The CSR conversion needs to happen before shuffle indices are created.
-            # Calling .tocsr may result in a change in the data arrays of the COO matrix,
-            positives_lookup = CSRMatrix(
-                self._get_positives_lookup_matrix(interactions)
-            )
-
         # Pass owned, contiguous buffers with the exact Cython dtypes. Sparse
         # matrix implementations can expose index arrays with platform-dependent
         # integer widths or non-contiguous views; native memoryviews must never
@@ -723,6 +716,33 @@ class SatonaFM(BaseEstimator):
         item_ids = np.ascontiguousarray(interactions.col, dtype=np.int32)
         interaction_data = np.ascontiguousarray(interactions.data, dtype=CYTHON_DTYPE)
         sample_weight = np.ascontiguousarray(sample_weight, dtype=CYTHON_DTYPE)
+
+        # COO matrices may contain repeated user-item coordinates. Coalesce them
+        # before entering the native loops, and aggregate their sample weights in
+        # the same CSR ordering. This gives the Cython code canonical sparse data
+        # while preserving the total weight of repeated observations.
+        coalesced = sp.coo_matrix(
+            (interaction_data, (user_ids, item_ids)), shape=interactions.shape
+        ).tocsr()
+        if coalesced.nnz < len(interaction_data):
+            coalesced = coalesced.tocoo()
+            coalesced_weights = sp.coo_matrix(
+                (sample_weight, (user_ids, item_ids)), shape=interactions.shape
+            ).tocsr().tocoo()
+            interactions = coalesced
+            user_ids = np.ascontiguousarray(coalesced.row, dtype=np.int32)
+            item_ids = np.ascontiguousarray(coalesced.col, dtype=np.int32)
+            interaction_data = np.ascontiguousarray(
+                coalesced.data, dtype=CYTHON_DTYPE
+            )
+            sample_weight = np.ascontiguousarray(
+                coalesced_weights.data, dtype=CYTHON_DTYPE
+            )
+
+        if loss in ("warp", "bpr", "warp-kos"):
+            positives_lookup = CSRMatrix(
+                self._get_positives_lookup_matrix(interactions)
+            )
 
         # Create shuffle indexes over the normalized interaction buffers.
         shuffle_indices = np.arange(len(interaction_data), dtype=np.int32)
