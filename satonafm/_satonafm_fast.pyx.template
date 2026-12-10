@@ -752,9 +752,6 @@ def fit_logistic(CSRMatrix item_features,
                                    user_id,
                                    satonafm.user_scale,
                                    user_repr)
-            if i == 0:
-                printf("WARP: user representation done\\n")
-                fflush(stdout)
             compute_representation(item_features,
                                    satonafm.item_features,
                                    satonafm.item_biases,
