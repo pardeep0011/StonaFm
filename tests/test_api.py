@@ -61,7 +61,7 @@ def test_coo_with_duplicate_entries():
     # Reported in https://github.com/lyst/satonafm/issues/117.
 
     rows, cols = (1000, 100)
-    mat = sp.random(rows, cols)
+    mat = sp.random(rows, cols, random_state=42)
     mat.data[:] = 1
 
     # Duplicate entries in the COO matrix
@@ -70,7 +70,7 @@ def test_coo_with_duplicate_entries():
     mat.col = np.concatenate((mat.col, mat.col[:1000]))
 
     for loss in ("warp", "bpr", "warp-kos"):
-        model = SatonaFM(loss=loss)
+        model = SatonaFM(loss=loss, random_state=42)
         model.fit(mat)
 
 
