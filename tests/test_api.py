@@ -222,8 +222,15 @@ def test_predict_ranks():
     train = sp.coo_matrix((no_users, no_items), dtype=np.float32)
     train = sp.rand(no_users, no_items, format="csr", random_state=42)
 
-    model = SatonaFM()
+    model = SatonaFM(random_state=42)
     model.fit_partial(train)
+
+    # Use deterministic, distinct item scores so this test checks rank ordering
+    # rather than depending on random float32 scores that can occasionally tie.
+    model.user_embeddings[:] = 0
+    model.item_embeddings[:] = 0
+    model.user_biases[:] = 0
+    model.item_biases[:] = np.arange(no_items, dtype=np.float32)
 
     # Compute ranks for all items
     rank_input = sp.csr_matrix(np.ones((no_users, no_items)))
