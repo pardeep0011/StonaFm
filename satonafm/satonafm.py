@@ -715,8 +715,17 @@ class SatonaFM(BaseEstimator):
                 self._get_positives_lookup_matrix(interactions)
             )
 
-        # Create shuffle indexes.
-        shuffle_indices = np.arange(len(interactions.data), dtype=np.int32)
+        # Pass owned, contiguous buffers with the exact Cython dtypes. Sparse
+        # matrix implementations can expose index arrays with platform-dependent
+        # integer widths or non-contiguous views; native memoryviews must never
+        # depend on those implementation details.
+        user_ids = np.ascontiguousarray(interactions.row, dtype=np.int32)
+        item_ids = np.ascontiguousarray(interactions.col, dtype=np.int32)
+        interaction_data = np.ascontiguousarray(interactions.data, dtype=CYTHON_DTYPE)
+        sample_weight = np.ascontiguousarray(sample_weight, dtype=CYTHON_DTYPE)
+
+        # Create shuffle indexes over the normalized interaction buffers.
+        shuffle_indices = np.arange(len(interaction_data), dtype=np.int32)
         self.random_state.shuffle(shuffle_indices)
 
         satonafm_data = self._get_satonafm_data()
@@ -727,9 +736,9 @@ class SatonaFM(BaseEstimator):
                 CSRMatrix(item_features),
                 CSRMatrix(user_features),
                 positives_lookup,
-                interactions.row,
-                interactions.col,
-                interactions.data,
+                user_ids,
+                item_ids,
+                interaction_data,
                 sample_weight,
                 shuffle_indices,
                 satonafm_data,
@@ -744,9 +753,9 @@ class SatonaFM(BaseEstimator):
                 CSRMatrix(item_features),
                 CSRMatrix(user_features),
                 positives_lookup,
-                interactions.row,
-                interactions.col,
-                interactions.data,
+                user_ids,
+                item_ids,
+                interaction_data,
                 sample_weight,
                 shuffle_indices,
                 satonafm_data,
@@ -761,7 +770,7 @@ class SatonaFM(BaseEstimator):
                 CSRMatrix(item_features),
                 CSRMatrix(user_features),
                 positives_lookup,
-                interactions.row,
+                user_ids,
                 shuffle_indices,
                 satonafm_data,
                 self.learning_rate,
