@@ -8,6 +8,7 @@ from __future__ import print_function
 import numpy as np
 
 import scipy.sparse as sp
+from sklearn.base import BaseEstimator
 
 from ._satonafm_fast import (
     CSRMatrix,
@@ -25,7 +26,7 @@ __all__ = ["SatonaFM"]
 CYTHON_DTYPE = np.float32
 
 
-class SatonaFM(object):
+class SatonaFM(BaseEstimator):
     """
     A hybrid latent representation recommender model.
 
@@ -235,6 +236,9 @@ class SatonaFM(object):
         self.item_alpha = item_alpha
         self.user_alpha = user_alpha
 
+        # Keep the constructor parameter unchanged for scikit-learn's
+        # clone/get_params contract, while exposing the RNG used by training.
+        self._random_state_parameter = random_state
         if random_state is None:
             self.random_state = np.random.RandomState()
         elif isinstance(random_state, np.random.RandomState):
@@ -243,6 +247,25 @@ class SatonaFM(object):
             self.random_state = np.random.RandomState(random_state)
 
         self._reset_state()
+
+    def get_params(self, deep=True):
+        """Return constructor parameters in a form compatible with sklearn.clone."""
+        params = super().get_params(deep=deep)
+        params["random_state"] = self._random_state_parameter
+        return params
+
+    def set_params(self, **params):
+        """Set estimator parameters and rebuild the RNG when its seed changes."""
+        if "random_state" in params:
+            random_state = params.pop("random_state")
+            self._random_state_parameter = random_state
+            if random_state is None:
+                self.random_state = np.random.RandomState()
+            elif isinstance(random_state, np.random.RandomState):
+                self.random_state = random_state
+            else:
+                self.random_state = np.random.RandomState(random_state)
+        return super().set_params(**params)
 
     def _reset_state(self):
 
@@ -368,7 +391,10 @@ class SatonaFM(object):
 
     def _get_positives_lookup_matrix(self, interactions):
 
-        mat = interactions.tocsr()
+        # COO -> CSR conversion may canonicalize duplicate entries. Work on
+        # a copy so the COO arrays passed to the compiled training routine
+        # retain the same lengths and ordering as the shuffle indices.
+        mat = interactions.copy().tocsr()
 
         if not mat.has_sorted_indices:
             return mat.sorted_indices()
