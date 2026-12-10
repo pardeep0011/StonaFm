@@ -248,25 +248,6 @@ class SatonaFM(BaseEstimator):
 
         self._reset_state()
 
-    def get_params(self, deep=True):
-        """Return constructor parameters in a form compatible with sklearn.clone."""
-        params = super().get_params(deep=deep)
-        params["random_state"] = self._random_state_parameter
-        return params
-
-    def set_params(self, **params):
-        """Set estimator parameters and rebuild the RNG when its seed changes."""
-        if "random_state" in params:
-            random_state = params.pop("random_state")
-            self._random_state_parameter = random_state
-            if random_state is None:
-                self.random_state = np.random.RandomState()
-            elif isinstance(random_state, np.random.RandomState):
-                self.random_state = random_state
-            else:
-                self.random_state = np.random.RandomState(random_state)
-        return super().set_params(**params)
-
     def _reset_state(self):
 
         self.item_embeddings = None
@@ -1106,61 +1087,45 @@ class SatonaFM(BaseEstimator):
         return features * self.user_biases, features * self.user_embeddings
 
     def get_params(self, deep=True):
-        """
-        Get parameters for this estimator.
-
-        Arguments
-        ---------
-
-        deep: boolean, optional
-            If True, will return the parameters for this estimator and
-            contained subobjects that are estimators.
-
-        Returns
-        -------
-
-        params : mapping of string to any
-            Parameter names mapped to their values.
-        """
-
-        params = {
-            "loss": self.loss,
-            "learning_schedule": self.learning_schedule,
-            "no_components": self.no_components,
-            "learning_rate": self.learning_rate,
-            "k": self.k,
-            "n": self.n,
-            "rho": self.rho,
-            "epsilon": self.epsilon,
-            "max_sampled": self.max_sampled,
-            "item_alpha": self.item_alpha,
-            "user_alpha": self.user_alpha,
-            "random_state": self.random_state,
-        }
-
+        """Return constructor parameters in a form compatible with sklearn."""
+        params = super().get_params(deep=deep)
+        params["random_state"] = self._random_state_parameter
         return params
 
     def set_params(self, **params):
-        """
-        Set the parameters of this estimator.
+        """Set estimator parameters without corrupting the random generator."""
+        if not params:
+            return self
 
-        Returns
-        -------
+        valid_params = self.get_params(deep=True)
+        invalid_params = [
+            key for key in params if key.partition("__")[0] not in valid_params
+        ]
+        if invalid_params:
+            raise ValueError(
+                "Invalid parameter %s for estimator %s. "
+                "Check the list of available parameters with "
+                "`estimator.get_params().keys()`."
+                % (invalid_params[0], self.__class__.__name__)
+            )
 
-        self
-        """
+        update_random_state = "random_state" in params
+        if update_random_state:
+            random_state = params["random_state"]
+            if random_state is None:
+                rng = np.random.RandomState()
+            elif isinstance(random_state, np.random.RandomState):
+                rng = random_state
+            else:
+                rng = np.random.RandomState(random_state)
 
-        valid_params = self.get_params()
+        other_params = {
+            key: value for key, value in params.items() if key != "random_state"
+        }
+        super().set_params(**other_params)
 
-        for key, value in params.items():
-            if key not in valid_params:
-                raise ValueError(
-                    "Invalid parameter %s for estimator %s. "
-                    "Check the list of available parameters "
-                    "with `estimator.get_params().keys()`."
-                    % (key, self.__class__.__name__)
-                )
-
-            setattr(self, key, value)
+        if update_random_state:
+            self._random_state_parameter = random_state
+            self.random_state = rng
 
         return self
