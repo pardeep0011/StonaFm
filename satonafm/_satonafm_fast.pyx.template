@@ -822,12 +822,12 @@ def fit_warp(CSRMatrix item_features,
     cdef flt *pos_it_repr
     cdef flt *neg_it_repr
     cdef unsigned int[::1] random_states
-
-    random_states = random_state.randint(0,
-                                         np.iinfo(np.int32).max,
-                                         size=num_threads).astype(np.uint32)
+    cdef unsigned int seed
 
     no_examples = Y.shape[0]
+    random_states = random_state.randint(0,
+                                         np.iinfo(np.int32).max,
+                                         size=no_examples).astype(np.uint32)
     MAX_LOSS = 10.0
 
     {nogil_block}
@@ -838,6 +838,7 @@ def fit_warp(CSRMatrix item_features,
 
         for i in {range_block}(no_examples):
             row = shuffle_indices[i]
+            seed = random_states[i]
 
             user_id = user_ids[row]
             positive_item_id = item_ids[row]
@@ -871,7 +872,7 @@ def fit_warp(CSRMatrix item_features,
             while sampled < satonafm.max_sampled:
 
                 sampled = sampled + 1
-                negative_item_id = (rand_r(&random_states[{thread_num}])
+                negative_item_id = (rand_r(&seed)
                                     % item_features.rows)
 
                 compute_representation(item_features,
@@ -954,11 +955,10 @@ def fit_warp_kos(CSRMatrix item_features,
     cdef Pair *pos_pairs
     cdef unsigned int[::1] random_states
 
+    no_examples = user_ids.shape[0]
     random_states = random_state.randint(0,
                                          np.iinfo(np.int32).max,
-                                         size=num_threads).astype(np.uint32)
-
-    no_examples = user_ids.shape[0]
+                                         size=no_examples).astype(np.uint32)
     MAX_LOSS = 10.0
 
     {nogil_block}
@@ -970,6 +970,7 @@ def fit_warp_kos(CSRMatrix item_features,
 
         for i in {range_block}(no_examples):
             row = shuffle_indices[i]
+            seed = random_states[i]
             user_id = user_ids[row]
 
             compute_representation(user_features,
@@ -991,7 +992,7 @@ def fit_warp_kos(CSRMatrix item_features,
             for j in range(no_positives):
                 sampled_positive_item_id = data.indices[sample_range(user_pids_start,
                                                                      user_pids_stop,
-                                                                     &random_states[{thread_num}])]
+                                                                     &seed)]
 
                 compute_representation(item_features,
                                        satonafm.item_features,
@@ -1112,11 +1113,10 @@ def fit_bpr(CSRMatrix item_features,
     cdef flt *pos_it_repr
     cdef flt *neg_it_repr
 
+    no_examples = Y.shape[0]
     random_states = random_state.randint(0,
                                          np.iinfo(np.int32).max,
-                                         size=num_threads).astype(np.uint32)
-
-    no_examples = Y.shape[0]
+                                         size=no_examples).astype(np.uint32)
 
     {nogil_block}
 
@@ -1126,6 +1126,7 @@ def fit_bpr(CSRMatrix item_features,
 
         for i in {range_block}(no_examples):
             row = shuffle_indices[i]
+            seed = random_states[i]
 
             if not Y[row] > 0:
                 continue
@@ -1135,7 +1136,7 @@ def fit_bpr(CSRMatrix item_features,
             positive_item_id = item_ids[row]
 
             for j in range(no_examples):
-                negative_item_id = item_ids[(rand_r(&random_states[{thread_num}])
+                negative_item_id = item_ids[(rand_r(&seed)
                                              % no_examples)]
                 if not in_positives(negative_item_id, user_id, interactions):
                     break
