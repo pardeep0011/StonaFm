@@ -1032,7 +1032,7 @@ def fit_warp_kos(CSRMatrix item_features,
             while sampled < satonafm.max_sampled:
 
                 sampled = sampled + 1
-                negative_item_id = (rand_r(&random_states[{thread_num}])
+                negative_item_id = (rand_r(&seed)
                                     % item_features.rows)
 
                 compute_representation(item_features,
