@@ -845,7 +845,7 @@ def fit_warp(CSRMatrix item_features,
         for i in {range_block}(no_examples):
             row = shuffle_indices[i]
             seed = random_states[i]
-            if i == 0:
+            if i < 3:
                 printf("WARP: first row %d user %d item %d\\n", row, user_ids[row], item_ids[row])
                 fflush(stdout)
 
@@ -871,7 +871,7 @@ def fit_warp(CSRMatrix item_features,
                                    positive_item_id,
                                    satonafm.item_scale,
                                    pos_it_repr)
-            if i == 0:
+            if i < 3:
                 printf("WARP: item representation done\\n")
                 fflush(stdout)
 
@@ -898,22 +898,22 @@ def fit_warp(CSRMatrix item_features,
                 negative_prediction = compute_prediction_from_repr(user_repr,
                                                                    neg_it_repr,
                                                                    satonafm.no_components)
-                if i == 0:
+                if i < 3:
                     printf("WARP: sample %d negative %d prediction %.8f positive %.8f\\n", sampled, negative_item_id, negative_prediction, positive_prediction)
                     fflush(stdout)
 
                 if negative_prediction > positive_prediction - 1:
-                    if i == 0:
+                    if i < 3:
                         printf("WARP: margin satisfied, checking positive lookup\\n")
                         fflush(stdout)
 
                     # Sample again if the sample negative is actually a positive
                     if in_positives(negative_item_id, user_id, interactions):
-                        if i == 0:
+                        if i < 3:
                             printf("WARP: sampled item is positive\\n")
                             fflush(stdout)
                         continue
-                    if i == 0:
+                    if i < 3:
                         printf("WARP: sampled item is negative\\n")
                         fflush(stdout)
 
@@ -923,7 +923,7 @@ def fit_warp(CSRMatrix item_features,
                     if loss > MAX_LOSS:
                         loss = MAX_LOSS
 
-                    if i == 0:
+                    if i < 3:
                         printf("WARP: calling warp_update\\n")
                         fflush(stdout)
                     warp_update(loss,
@@ -938,7 +938,7 @@ def fit_warp(CSRMatrix item_features,
                                 satonafm,
                                 item_alpha,
                                 user_alpha)
-                    if i == 0:
+                    if i < 3:
                         printf("WARP: warp_update completed\\n")
                         fflush(stdout)
                     break
@@ -948,11 +948,18 @@ def fit_warp(CSRMatrix item_features,
                                   item_alpha,
                                   user_alpha)
 
+        printf("WARP: loop complete\\n")
+        fflush(stdout)
         free(user_repr)
         free(pos_it_repr)
         free(neg_it_repr)
+        printf("WARP: buffers freed\\n")
+        fflush(stdout)
 
+    printf("WARP: regularize start\\n")
+    fflush(stdout)
     regularize(satonafm,
+
                item_alpha,
                user_alpha)
 
