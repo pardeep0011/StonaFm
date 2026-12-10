@@ -785,9 +785,9 @@ class SatonaFM(BaseEstimator):
             fit_logistic(
                 CSRMatrix(item_features),
                 CSRMatrix(user_features),
-                interactions.row,
-                interactions.col,
-                interactions.data,
+                user_ids,
+                item_ids,
+                interaction_data,
                 sample_weight,
                 shuffle_indices,
                 satonafm_data,
