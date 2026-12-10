@@ -165,9 +165,8 @@ def fetch_movielens(
     zip_path = _common.get_data(
         data_home,
         (
-            "https://github.com/maciejkula/"
-            "satonafm_datasets/releases/"
-            "download/v0.1.0/movielens.zip"
+            "https://files.grouplens.org/"
+            "datasets/movielens/ml-100k.zip"
         ),
         "movielens100k",
         "movielens.zip",
