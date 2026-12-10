@@ -898,15 +898,24 @@ def fit_warp(CSRMatrix item_features,
                 negative_prediction = compute_prediction_from_repr(user_repr,
                                                                    neg_it_repr,
                                                                    satonafm.no_components)
-                if i == 0 and sampled == 1:
-                    printf("WARP: negative representation done\\n")
+                if i == 0:
+                    printf("WARP: sample %d negative %d prediction %.8f positive %.8f\\n", sampled, negative_item_id, negative_prediction, positive_prediction)
                     fflush(stdout)
 
                 if negative_prediction > positive_prediction - 1:
+                    if i == 0:
+                        printf("WARP: margin satisfied, checking positive lookup\\n")
+                        fflush(stdout)
 
                     # Sample again if the sample negative is actually a positive
                     if in_positives(negative_item_id, user_id, interactions):
+                        if i == 0:
+                            printf("WARP: sampled item is positive\\n")
+                            fflush(stdout)
                         continue
+                    if i == 0:
+                        printf("WARP: sampled item is negative\\n")
+                        fflush(stdout)
 
                     loss = weight * log(max(1.0, floor((item_features.rows - 1) / sampled)))
 
@@ -914,6 +923,9 @@ def fit_warp(CSRMatrix item_features,
                     if loss > MAX_LOSS:
                         loss = MAX_LOSS
 
+                    if i == 0:
+                        printf("WARP: calling warp_update\\n")
+                        fflush(stdout)
                     warp_update(loss,
                                 item_features,
                                 user_features,
@@ -926,6 +938,9 @@ def fit_warp(CSRMatrix item_features,
                                 satonafm,
                                 item_alpha,
                                 user_alpha)
+                    if i == 0:
+                        printf("WARP: warp_update completed\\n")
+                        fflush(stdout)
                     break
 
             if satonafm.item_scale > MAX_REG_SCALE or satonafm.user_scale > MAX_REG_SCALE:
