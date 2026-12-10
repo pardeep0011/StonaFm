@@ -954,6 +954,7 @@ def fit_warp_kos(CSRMatrix item_features,
     cdef flt *neg_it_repr
     cdef Pair *pos_pairs
     cdef unsigned int[::1] random_states
+    cdef unsigned int seed
 
     no_examples = user_ids.shape[0]
     random_states = random_state.randint(0,
@@ -1109,6 +1110,7 @@ def fit_bpr(CSRMatrix item_features,
     cdef double positive_prediction, negative_prediction
     cdef flt weight
     cdef unsigned int[::1] random_states
+    cdef unsigned int seed
     cdef flt *user_repr
     cdef flt *pos_it_repr
     cdef flt *neg_it_repr
