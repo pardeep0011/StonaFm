@@ -8,6 +8,7 @@ from __future__ import print_function
 import numpy as np
 
 import scipy.sparse as sp
+from sklearn.base import BaseEstimator
 
 from ._satonafm_fast import (
     CSRMatrix,
@@ -25,7 +26,7 @@ __all__ = ["SatonaFM"]
 CYTHON_DTYPE = np.float32
 
 
-class SatonaFM(object):
+class SatonaFM(BaseEstimator):
     """
     A hybrid latent representation recommender model.
 
@@ -235,6 +236,9 @@ class SatonaFM(object):
         self.item_alpha = item_alpha
         self.user_alpha = user_alpha
 
+        # Keep the constructor parameter unchanged for scikit-learn's
+        # clone/get_params contract, while exposing the RNG used by training.
+        self._random_state_parameter = random_state
         if random_state is None:
             self.random_state = np.random.RandomState()
         elif isinstance(random_state, np.random.RandomState):
@@ -368,7 +372,10 @@ class SatonaFM(object):
 
     def _get_positives_lookup_matrix(self, interactions):
 
-        mat = interactions.tocsr()
+        # COO -> CSR conversion may canonicalize duplicate entries. Work on
+        # a copy so the COO arrays passed to the compiled training routine
+        # retain the same lengths and ordering as the shuffle indices.
+        mat = interactions.copy().tocsr()
 
         if not mat.has_sorted_indices:
             return mat.sorted_indices()
@@ -682,15 +689,44 @@ class SatonaFM(object):
         Run an individual epoch.
         """
 
+        # Pass owned, contiguous buffers with the exact Cython dtypes. Sparse
+        # matrix implementations can expose index arrays with platform-dependent
+        # integer widths or non-contiguous views; native memoryviews must never
+        # depend on those implementation details.
+        user_ids = np.ascontiguousarray(interactions.row, dtype=np.int32)
+        item_ids = np.ascontiguousarray(interactions.col, dtype=np.int32)
+        interaction_data = np.ascontiguousarray(interactions.data, dtype=CYTHON_DTYPE)
+        sample_weight = np.ascontiguousarray(sample_weight, dtype=CYTHON_DTYPE)
+
+        # COO matrices may contain repeated user-item coordinates. Coalesce them
+        # before entering the native loops, and aggregate their sample weights in
+        # the same CSR ordering. This gives the Cython code canonical sparse data
+        # while preserving the total weight of repeated observations.
+        coalesced = sp.coo_matrix(
+            (interaction_data, (user_ids, item_ids)), shape=interactions.shape
+        ).tocsr()
+        if coalesced.nnz < len(interaction_data):
+            coalesced = coalesced.tocoo()
+            coalesced_weights = sp.coo_matrix(
+                (sample_weight, (user_ids, item_ids)), shape=interactions.shape
+            ).tocsr().tocoo()
+            interactions = coalesced
+            user_ids = np.ascontiguousarray(coalesced.row, dtype=np.int32)
+            item_ids = np.ascontiguousarray(coalesced.col, dtype=np.int32)
+            interaction_data = np.ascontiguousarray(
+                coalesced.data, dtype=CYTHON_DTYPE
+            )
+            sample_weight = np.ascontiguousarray(
+                coalesced_weights.data, dtype=CYTHON_DTYPE
+            )
+
         if loss in ("warp", "bpr", "warp-kos"):
-            # The CSR conversion needs to happen before shuffle indices are created.
-            # Calling .tocsr may result in a change in the data arrays of the COO matrix,
             positives_lookup = CSRMatrix(
                 self._get_positives_lookup_matrix(interactions)
             )
 
-        # Create shuffle indexes.
-        shuffle_indices = np.arange(len(interactions.data), dtype=np.int32)
+        # Create shuffle indexes over the normalized interaction buffers.
+        shuffle_indices = np.arange(len(interaction_data), dtype=np.int32)
         self.random_state.shuffle(shuffle_indices)
 
         satonafm_data = self._get_satonafm_data()
@@ -701,9 +737,9 @@ class SatonaFM(object):
                 CSRMatrix(item_features),
                 CSRMatrix(user_features),
                 positives_lookup,
-                interactions.row,
-                interactions.col,
-                interactions.data,
+                user_ids,
+                item_ids,
+                interaction_data,
                 sample_weight,
                 shuffle_indices,
                 satonafm_data,
@@ -718,9 +754,9 @@ class SatonaFM(object):
                 CSRMatrix(item_features),
                 CSRMatrix(user_features),
                 positives_lookup,
-                interactions.row,
-                interactions.col,
-                interactions.data,
+                user_ids,
+                item_ids,
+                interaction_data,
                 sample_weight,
                 shuffle_indices,
                 satonafm_data,
@@ -735,7 +771,7 @@ class SatonaFM(object):
                 CSRMatrix(item_features),
                 CSRMatrix(user_features),
                 positives_lookup,
-                interactions.row,
+                user_ids,
                 shuffle_indices,
                 satonafm_data,
                 self.learning_rate,
@@ -750,9 +786,9 @@ class SatonaFM(object):
             fit_logistic(
                 CSRMatrix(item_features),
                 CSRMatrix(user_features),
-                interactions.row,
-                interactions.col,
-                interactions.data,
+                user_ids,
+                item_ids,
+                interaction_data,
                 sample_weight,
                 shuffle_indices,
                 satonafm_data,
@@ -1051,61 +1087,45 @@ class SatonaFM(object):
         return features * self.user_biases, features * self.user_embeddings
 
     def get_params(self, deep=True):
-        """
-        Get parameters for this estimator.
-
-        Arguments
-        ---------
-
-        deep: boolean, optional
-            If True, will return the parameters for this estimator and
-            contained subobjects that are estimators.
-
-        Returns
-        -------
-
-        params : mapping of string to any
-            Parameter names mapped to their values.
-        """
-
-        params = {
-            "loss": self.loss,
-            "learning_schedule": self.learning_schedule,
-            "no_components": self.no_components,
-            "learning_rate": self.learning_rate,
-            "k": self.k,
-            "n": self.n,
-            "rho": self.rho,
-            "epsilon": self.epsilon,
-            "max_sampled": self.max_sampled,
-            "item_alpha": self.item_alpha,
-            "user_alpha": self.user_alpha,
-            "random_state": self.random_state,
-        }
-
+        """Return constructor parameters in a form compatible with sklearn."""
+        params = super().get_params(deep=deep)
+        params["random_state"] = self._random_state_parameter
         return params
 
     def set_params(self, **params):
-        """
-        Set the parameters of this estimator.
+        """Set estimator parameters without corrupting the random generator."""
+        if not params:
+            return self
 
-        Returns
-        -------
+        valid_params = self.get_params(deep=True)
+        invalid_params = [
+            key for key in params if key.partition("__")[0] not in valid_params
+        ]
+        if invalid_params:
+            raise ValueError(
+                "Invalid parameter %s for estimator %s. "
+                "Check the list of available parameters with "
+                "`estimator.get_params().keys()`."
+                % (invalid_params[0], self.__class__.__name__)
+            )
 
-        self
-        """
+        update_random_state = "random_state" in params
+        if update_random_state:
+            random_state = params["random_state"]
+            if random_state is None:
+                rng = np.random.RandomState()
+            elif isinstance(random_state, np.random.RandomState):
+                rng = random_state
+            else:
+                rng = np.random.RandomState(random_state)
 
-        valid_params = self.get_params()
+        other_params = {
+            key: value for key, value in params.items() if key != "random_state"
+        }
+        super().set_params(**other_params)
 
-        for key, value in params.items():
-            if key not in valid_params:
-                raise ValueError(
-                    "Invalid parameter %s for estimator %s. "
-                    "Check the list of available parameters "
-                    "with `estimator.get_params().keys()`."
-                    % (key, self.__class__.__name__)
-                )
-
-            setattr(self, key, value)
+        if update_random_state:
+            self._random_state_parameter = random_state
+            self.random_state = rng
 
         return self

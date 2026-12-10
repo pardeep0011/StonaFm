@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 
 import scipy.sparse as sp
+from sklearn.base import clone
 
 from satonafm.satonafm import SatonaFM
 
@@ -61,7 +62,7 @@ def test_coo_with_duplicate_entries():
     # Reported in https://github.com/lyst/satonafm/issues/117.
 
     rows, cols = (1000, 100)
-    mat = sp.random(rows, cols)
+    mat = sp.random(rows, cols, random_state=42)
     mat.data[:] = 1
 
     # Duplicate entries in the COO matrix
@@ -70,7 +71,7 @@ def test_coo_with_duplicate_entries():
     mat.col = np.concatenate((mat.col, mat.col[:1000]))
 
     for loss in ("warp", "bpr", "warp-kos"):
-        model = SatonaFM(loss=loss)
+        model = SatonaFM(loss=loss, random_state=42)
         model.fit(mat)
 
 
@@ -221,8 +222,15 @@ def test_predict_ranks():
     train = sp.coo_matrix((no_users, no_items), dtype=np.float32)
     train = sp.rand(no_users, no_items, format="csr", random_state=42)
 
-    model = SatonaFM()
+    model = SatonaFM(random_state=42)
     model.fit_partial(train)
+
+    # Use deterministic, distinct item scores so this test checks rank ordering
+    # rather than depending on random float32 scores that can occasionally tie.
+    model.user_embeddings[:] = 0
+    model.item_embeddings[:] = 0
+    model.user_biases[:] = 0
+    model.item_biases[:] = np.arange(no_items, dtype=np.float32)
 
     # Compute ranks for all items
     rank_input = sp.csr_matrix(np.ones((no_users, no_items)))
@@ -295,15 +303,26 @@ def test_exception_on_divergence():
 
 
 def test_sklearn_api():
-    model = SatonaFM()
+    model = SatonaFM(random_state=42)
     params = model.get_params()
     model2 = SatonaFM(**params)
-    params2 = model2.get_params()
-    assert params == params2
-    model.set_params(**params)
-    params["invalid_param"] = 666
+    assert params == model2.get_params()
+
+    cloned = clone(model)
+    assert cloned is not model
+    assert cloned.get_params() == params
+    assert isinstance(cloned.random_state, np.random.RandomState)
+    assert cloned.random_state is not model.random_state
+
+    model.set_params(random_state=7)
+    assert model.get_params()["random_state"] == 7
+    assert isinstance(model.random_state, np.random.RandomState)
+
     with pytest.raises(ValueError):
-        model.set_params(**params)
+        model.set_params(random_state=11, invalid_param=666)
+
+    # A failed parameter update must not partially change the estimator.
+    assert model.get_params()["random_state"] == 7
 
 
 def test_predict_not_fitted():

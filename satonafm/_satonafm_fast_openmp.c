@@ -1980,7 +1980,7 @@ static PyObject *indirect_contiguous = 0;
 static int __pyx_memoryview_thread_locks_used;
 static PyThread_type_lock __pyx_memoryview_thread_locks[8];
 static unsigned int __pyx_f_7satonafm_20_satonafm_fast_openmp_temper(unsigned int); /*proto*/
-static int __pyx_f_7satonafm_20_satonafm_fast_openmp_rand_r(unsigned int *); /*proto*/
+static unsigned int __pyx_f_7satonafm_20_satonafm_fast_openmp_rand_r(unsigned int *); /*proto*/
 static int __pyx_f_7satonafm_20_satonafm_fast_openmp_sample_range(int, int, unsigned int *); /*proto*/
 static int __pyx_f_7satonafm_20_satonafm_fast_openmp_int_min(int, int); /*proto*/
 static int __pyx_f_7satonafm_20_satonafm_fast_openmp_int_max(int, int); /*proto*/
@@ -2650,8 +2650,8 @@ static unsigned int __pyx_f_7satonafm_20_satonafm_fast_openmp_temper(unsigned in
  *     return temper(seed[0]) / 2
  */
 
-static int __pyx_f_7satonafm_20_satonafm_fast_openmp_rand_r(unsigned int *__pyx_v_seed) {
-  int __pyx_r;
+static unsigned int __pyx_f_7satonafm_20_satonafm_fast_openmp_rand_r(unsigned int *__pyx_v_seed) {
+  unsigned int __pyx_r;
 
   /* "satonafm/_satonafm_fast_openmp.pyx":86
  * 
@@ -2669,7 +2669,7 @@ static int __pyx_f_7satonafm_20_satonafm_fast_openmp_rand_r(unsigned int *__pyx_
  * 
  * 
  */
-  __pyx_r = (((long)__pyx_f_7satonafm_20_satonafm_fast_openmp_temper((__pyx_v_seed[0]))) / 2);
+  __pyx_r = (__pyx_f_7satonafm_20_satonafm_fast_openmp_temper((__pyx_v_seed[0])) >> 1);
   goto __pyx_L0;
 
   /* "satonafm/_satonafm_fast_openmp.pyx":85
@@ -4703,97 +4703,32 @@ static CYTHON_INLINE __pyx_t_7satonafm_20_satonafm_fast_openmp_flt __pyx_f_7sato
 static CYTHON_INLINE int __pyx_f_7satonafm_20_satonafm_fast_openmp_in_positives(int __pyx_v_item_id, int __pyx_v_user_id, struct __pyx_obj_7satonafm_20_satonafm_fast_openmp_CSRMatrix *__pyx_v_interactions) {
   int __pyx_v_start_idx;
   int __pyx_v_stop_idx;
-  int __pyx_r;
-  Py_ssize_t __pyx_t_1;
-  int __pyx_t_2;
+  int __pyx_v_low;
+  int __pyx_v_high;
+  int __pyx_v_middle;
+  int *__pyx_indices = (int *)__pyx_v_interactions->indices.data;
 
-  /* "satonafm/_satonafm_fast_openmp.pyx":280
- *     cdef int i, start_idx, stop_idx
- * 
- *     start_idx = interactions.get_row_start(user_id)             # <<<<<<<<<<<<<<
- *     stop_idx = interactions.get_row_end(user_id)
- * 
- */
   __pyx_v_start_idx = ((struct __pyx_vtabstruct_7satonafm_20_satonafm_fast_openmp_CSRMatrix *)__pyx_v_interactions->__pyx_vtab)->get_row_start(__pyx_v_interactions, __pyx_v_user_id);
-
-  /* "satonafm/_satonafm_fast_openmp.pyx":281
- * 
- *     start_idx = interactions.get_row_start(user_id)
- *     stop_idx = interactions.get_row_end(user_id)             # <<<<<<<<<<<<<<
- * 
- *     if bsearch(&item_id,
- */
   __pyx_v_stop_idx = ((struct __pyx_vtabstruct_7satonafm_20_satonafm_fast_openmp_CSRMatrix *)__pyx_v_interactions->__pyx_vtab)->get_row_end(__pyx_v_interactions, __pyx_v_user_id);
 
-  /* "satonafm/_satonafm_fast_openmp.pyx":284
- * 
- *     if bsearch(&item_id,
- *                &interactions.indices[start_idx],             # <<<<<<<<<<<<<<
- *                stop_idx - start_idx,
- *                sizeof(int),
- */
-  __pyx_t_1 = __pyx_v_start_idx;
-
-  /* "satonafm/_satonafm_fast_openmp.pyx":287
- *                stop_idx - start_idx,
- *                sizeof(int),
- *                int_compare) == NULL:             # <<<<<<<<<<<<<<
- *         return 0
- *     else:
- */
-  __pyx_t_2 = ((bsearch((&__pyx_v_item_id), (&(*((int *) ( /* dim=0 */ ((char *) (((int *) __pyx_v_interactions->indices.data) + __pyx_t_1)) )))), (__pyx_v_stop_idx - __pyx_v_start_idx), (sizeof(int)), __pyx_f_7satonafm_20_satonafm_fast_openmp_int_compare) == NULL) != 0);
-
-  /* "satonafm/_satonafm_fast_openmp.pyx":283
- *     stop_idx = interactions.get_row_end(user_id)
- * 
- *     if bsearch(&item_id,             # <<<<<<<<<<<<<<
- *                &interactions.indices[start_idx],
- *                stop_idx - start_idx,
- */
-  if (__pyx_t_2) {
-
-    /* "satonafm/_satonafm_fast_openmp.pyx":288
- *                sizeof(int),
- *                int_compare) == NULL:
- *         return 0             # <<<<<<<<<<<<<<
- *     else:
- *         return 1
- */
-    __pyx_r = 0;
-    goto __pyx_L0;
-
-    /* "satonafm/_satonafm_fast_openmp.pyx":283
- *     stop_idx = interactions.get_row_end(user_id)
- * 
- *     if bsearch(&item_id,             # <<<<<<<<<<<<<<
- *                &interactions.indices[start_idx],
- *                stop_idx - start_idx,
- */
+  /* Empty CSR rows are valid. Never form a pointer to an element in one. */
+  if (__pyx_v_start_idx >= __pyx_v_stop_idx) {
+    return 0;
   }
 
-  /* "satonafm/_satonafm_fast_openmp.pyx":290
- *         return 0
- *     else:
- *         return 1             # <<<<<<<<<<<<<<
- * 
- * 
- */
-  /*else*/ {
-    __pyx_r = 1;
-    goto __pyx_L0;
+  /* Binary search within the row's sorted item indices. */
+  __pyx_v_low = __pyx_v_start_idx;
+  __pyx_v_high = __pyx_v_stop_idx;
+  while (__pyx_v_low < __pyx_v_high) {
+    __pyx_v_middle = __pyx_v_low + (__pyx_v_high - __pyx_v_low) / 2;
+    if (__pyx_indices[__pyx_v_middle] < __pyx_v_item_id) {
+      __pyx_v_low = __pyx_v_middle + 1;
+    } else {
+      __pyx_v_high = __pyx_v_middle;
+    }
   }
 
-  /* "satonafm/_satonafm_fast_openmp.pyx":276
- * 
- * 
- * cdef inline int in_positives(int item_id, int user_id, CSRMatrix interactions) nogil:             # <<<<<<<<<<<<<<
- * 
- *     cdef int i, start_idx, stop_idx
- */
-
-  /* function exit code */
-  __pyx_L0:;
-  return __pyx_r;
+  return (__pyx_v_low < __pyx_v_stop_idx && __pyx_indices[__pyx_v_low] == __pyx_v_item_id);
 }
 
 /* "satonafm/_satonafm_fast_openmp.pyx":293
