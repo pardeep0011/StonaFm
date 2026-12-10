@@ -5,7 +5,6 @@ import numpy as np
 
 cimport cython.operator.dereference as deref
 from libc.stdlib cimport free, malloc
-from libc.stdio cimport printf, fflush, stdout
 
 {openmp_import}
 
@@ -77,9 +76,11 @@ cdef unsigned int temper(unsigned int x) nogil:
     return x
 
 
-cdef int rand_r(unsigned int * seed) nogil:
+cdef unsigned int rand_r(unsigned int * seed) nogil:
     seed[0] = seed[0] * 1103515245 + 12345
-    return temper(seed[0]) / 2
+    # Keep the PRNG result unsigned and limit it to 31 bits before it is
+    # used as an index. Casting an arbitrary uint32 to C int can go negative.
+    return temper(seed[0]) >> 1
 
 
 cdef int sample_range(int min_val, int max_val, unsigned int *seed) nogil:
@@ -826,12 +827,11 @@ def fit_warp(CSRMatrix item_features,
     cdef flt *pos_it_repr
     cdef flt *neg_it_repr
     cdef unsigned int[::1] random_states
-    cdef unsigned int seed
 
     no_examples = Y.shape[0]
     random_states = random_state.randint(0,
                                          np.iinfo(np.int32).max,
-                                         size=no_examples).astype(np.uint32)
+                                         size=num_threads).astype(np.uint32)
     MAX_LOSS = 10.0
 
     {nogil_block}
@@ -839,16 +839,8 @@ def fit_warp(CSRMatrix item_features,
         user_repr = <flt *>malloc(sizeof(flt) * (satonafm.no_components + 1))
         pos_it_repr = <flt *>malloc(sizeof(flt) * (satonafm.no_components + 1))
         neg_it_repr = <flt *>malloc(sizeof(flt) * (satonafm.no_components + 1))
-        printf("WARP: buffers allocated\\n")
-        fflush(stdout)
-
         for i in {range_block}(no_examples):
             row = shuffle_indices[i]
-            seed = random_states[i]
-            if i < 3:
-                printf("WARP: first row %d user %d item %d\\n", row, user_ids[row], item_ids[row])
-                fflush(stdout)
-
             user_id = user_ids[row]
             positive_item_id = item_ids[row]
 
@@ -871,10 +863,6 @@ def fit_warp(CSRMatrix item_features,
                                    positive_item_id,
                                    satonafm.item_scale,
                                    pos_it_repr)
-            if i < 3:
-                printf("WARP: item representation done\\n")
-                fflush(stdout)
-
             positive_prediction = compute_prediction_from_repr(user_repr,
                                                                pos_it_repr,
                                                                satonafm.no_components)
@@ -884,7 +872,7 @@ def fit_warp(CSRMatrix item_features,
             while sampled < satonafm.max_sampled:
 
                 sampled = sampled + 1
-                negative_item_id = (rand_r(&seed)
+                negative_item_id = (rand_r(&random_states[{thread_num}])
                                     % item_features.rows)
 
                 compute_representation(item_features,
@@ -898,34 +886,15 @@ def fit_warp(CSRMatrix item_features,
                 negative_prediction = compute_prediction_from_repr(user_repr,
                                                                    neg_it_repr,
                                                                    satonafm.no_components)
-                if i < 3:
-                    printf("WARP: sample %d negative %d prediction %.8f positive %.8f\\n", sampled, negative_item_id, negative_prediction, positive_prediction)
-                    fflush(stdout)
-
                 if negative_prediction > positive_prediction - 1:
-                    if i < 3:
-                        printf("WARP: margin satisfied, checking positive lookup\\n")
-                        fflush(stdout)
-
                     # Sample again if the sample negative is actually a positive
                     if in_positives(negative_item_id, user_id, interactions):
-                        if i < 3:
-                            printf("WARP: sampled item is positive\\n")
-                            fflush(stdout)
                         continue
-                    if i < 3:
-                        printf("WARP: sampled item is negative\\n")
-                        fflush(stdout)
-
                     loss = weight * log(max(1.0, floor((item_features.rows - 1) / sampled)))
 
                     # Clip gradients for numerical stability.
                     if loss > MAX_LOSS:
                         loss = MAX_LOSS
-
-                    if i < 3:
-                        printf("WARP: calling warp_update\\n")
-                        fflush(stdout)
                     warp_update(loss,
                                 item_features,
                                 user_features,
@@ -938,34 +907,19 @@ def fit_warp(CSRMatrix item_features,
                                 satonafm,
                                 item_alpha,
                                 user_alpha)
-                    if i < 3:
-                        printf("WARP: warp_update completed\\n")
-                        fflush(stdout)
                     break
 
             if satonafm.item_scale > MAX_REG_SCALE or satonafm.user_scale > MAX_REG_SCALE:
                 locked_regularize(satonafm,
                                   item_alpha,
                                   user_alpha)
-
-        printf("WARP: loop complete\\n")
-        fflush(stdout)
         free(user_repr)
         free(pos_it_repr)
         free(neg_it_repr)
-        printf("WARP: buffers freed\\n")
-        fflush(stdout)
-
-    printf("WARP: regularize start\\n")
-    fflush(stdout)
     regularize(satonafm,
 
                item_alpha,
                user_alpha)
-    printf("WARP: regularize complete\\n")
-    fflush(stdout)
-
-
 def fit_warp_kos(CSRMatrix item_features,
                  CSRMatrix user_features,
                  CSRMatrix data,
@@ -993,12 +947,11 @@ def fit_warp_kos(CSRMatrix item_features,
     cdef flt *neg_it_repr
     cdef Pair *pos_pairs
     cdef unsigned int[::1] random_states
-    cdef unsigned int seed
 
     no_examples = user_ids.shape[0]
     random_states = random_state.randint(0,
                                          np.iinfo(np.int32).max,
-                                         size=no_examples).astype(np.uint32)
+                                         size=num_threads).astype(np.uint32)
     MAX_LOSS = 10.0
 
     {nogil_block}
@@ -1010,7 +963,6 @@ def fit_warp_kos(CSRMatrix item_features,
 
         for i in {range_block}(no_examples):
             row = shuffle_indices[i]
-            seed = random_states[i]
             user_id = user_ids[row]
 
             compute_representation(user_features,
@@ -1032,7 +984,7 @@ def fit_warp_kos(CSRMatrix item_features,
             for j in range(no_positives):
                 sampled_positive_item_id = data.indices[sample_range(user_pids_start,
                                                                      user_pids_stop,
-                                                                     &seed)]
+                                                                     &random_states[{thread_num}])]
 
                 compute_representation(item_features,
                                        satonafm.item_features,
@@ -1071,7 +1023,7 @@ def fit_warp_kos(CSRMatrix item_features,
             while sampled < satonafm.max_sampled:
 
                 sampled = sampled + 1
-                negative_item_id = (rand_r(&seed)
+                negative_item_id = (rand_r(&random_states[{thread_num}])
                                     % item_features.rows)
 
                 compute_representation(item_features,
@@ -1149,7 +1101,6 @@ def fit_bpr(CSRMatrix item_features,
     cdef double positive_prediction, negative_prediction
     cdef flt weight
     cdef unsigned int[::1] random_states
-    cdef unsigned int seed
     cdef flt *user_repr
     cdef flt *pos_it_repr
     cdef flt *neg_it_repr
@@ -1157,7 +1108,7 @@ def fit_bpr(CSRMatrix item_features,
     no_examples = Y.shape[0]
     random_states = random_state.randint(0,
                                          np.iinfo(np.int32).max,
-                                         size=no_examples).astype(np.uint32)
+                                         size=num_threads).astype(np.uint32)
 
     {nogil_block}
 
@@ -1167,7 +1118,6 @@ def fit_bpr(CSRMatrix item_features,
 
         for i in {range_block}(no_examples):
             row = shuffle_indices[i]
-            seed = random_states[i]
 
             if not Y[row] > 0:
                 continue
@@ -1177,7 +1127,7 @@ def fit_bpr(CSRMatrix item_features,
             positive_item_id = item_ids[row]
 
             for j in range(no_examples):
-                negative_item_id = item_ids[(rand_r(&seed)
+                negative_item_id = item_ids[(rand_r(&random_states[{thread_num}])
                                              % no_examples)]
                 if not in_positives(negative_item_id, user_id, interactions):
                     break
