@@ -1,6 +1,6 @@
 # SatonaFM
 
-A Python implementation of a hybrid latent-factor recommendation model. The package exposes the `SatonaFM` estimator and dataset/evaluation helpers for learning user and item representations from interaction data.
+SatonaFM is a Python recommendation-system library built around hybrid latent-factor models. It provides an estimator, sparse interaction-data utilities, ranking objectives, and evaluation helpers for learning user and item representations.
 
 > This repository contains a substantial recommender-system codebase. Review its source history and licensing provenance before redistributing modified or bundled copies.
 
